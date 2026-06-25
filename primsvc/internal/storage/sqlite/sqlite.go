@@ -1,13 +1,15 @@
 package sqlite
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
-	"primsvc/internal/storage"
 	"time"
 
+	"database/sql"
+
 	_ "modernc.org/sqlite"
+
+	"primsvc/internal/storage"
 )
 
 type Storage struct {
@@ -22,7 +24,8 @@ func New(storagePath string) (*Storage, error) {
 	}
 	stmt, err := db.Prepare(
 		"create table if not exists " +
-			"url(id integer primary key autoincrement, alias text not null unique, url text not null);" +
+			"url(id integer primary key autoincrement, alias text not null unique, url text not null, " +
+			"visits integer not null default 0);" +
 			"create index if not exists idx_alias on url (alias);")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", fName, err)
@@ -37,25 +40,46 @@ func New(storagePath string) (*Storage, error) {
 
 func (s *Storage) AddURL(newURL string) (string, error) {
 	const fName = "storage.sqlite.SaveURL"
-	alias := "alias" + time.Now().Format("20060102150405")
-	_, err := s.db.Exec("insert into url(alias, url) values(?, ?)", alias, newURL)
+	row := s.db.QueryRow("select alias from url where url=?", newURL)
+	var alias string
+	err := row.Scan(&alias)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "Ошибка при поиске записи", err
+	}
+	if alias != "" {
+		return alias, nil
+	}
+	alias = "alias" + time.Now().Format("20060102150405")
+	_, err = s.db.Exec("insert into url(alias, url) values(?, ?)", alias, newURL)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", fName, err)
 	}
 	return alias, nil
 }
 
-func (s *Storage) GetURL(alias string) (string, error) {
+func (s *Storage) GetURL(alias string) (string, int, error) {
 	const fName = "storage.sqlite.GetURL"
 	var resURL string
-	err := s.db.QueryRow("select url from url where alias = ?", alias).Scan(&resURL)
+	var visits int
+
+	_, err := s.db.Exec("update url set visits = visits + 1 where alias = ?", alias)
+	if err != nil {
+		return "", 0, err
+	}
+
+	// TODO Взять из кеша
+
+	err = s.db.QueryRow("select url, visits from url where alias = ?", alias).Scan(&resURL, &visits)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "NA", storage.ErrURLNotFound
+		return "NA", 0, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", fName, err)
+		return "", 0, fmt.Errorf("%s: %w", fName, err)
 	}
-	return resURL, nil
+
+	// TODO Записать в БД и обновить кеш
+
+	return resURL, visits, nil
 }
 
 func (s *Storage) DeleteURL(alias string) error {

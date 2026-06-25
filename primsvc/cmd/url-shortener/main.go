@@ -1,17 +1,19 @@
 package main
 
 import (
-	"log/slog"
-	"net/http"
+	"io"
 	"os"
-	"primsvc/internal/config"
-	"primsvc/internal/http-server/handlers/url/add"
-	"primsvc/internal/lib/logger/sl"
-	"primsvc/internal/storage/sqlite"
+	"primsvc/internal/models/dto/requests"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+
+	"primsvc/internal/config"
+	"primsvc/internal/lib/logger/sl"
+	"primsvc/internal/models/dto/responses"
+	"primsvc/internal/storage/sqlite"
 )
 
 const (
@@ -37,41 +39,93 @@ func main() {
 		os.Exit(1)
 	}
 
-	wsHandler := chi.NewRouter()
-	wsHandler.Use(middleware.RequestID)
-	wsHandler.Use(middleware.Logger)
-	wsHandler.Use(middleware.Recoverer)
-	wsHandler.Use(middleware.URLFormat)
+	// AddURL / GetURLs
+	http.HandleFunc("/links", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost { // POST для добавления URL
+			var p = make([]byte, r.ContentLength)
+			n, err := r.Body.Read(p)
+			if err != nil && err != io.EOF {
+				log.Error("Ошибка чтения запроса", err.Error())
+				return
+			}
+			if n != len(p) {
+				log.Error("Не все данные запроса прочитаны!")
+				return
+			}
+			var req = requests.AddURLRequestDTO{}
+			err = json.Unmarshal(p, &req)
+			if err != nil {
+				log.Error("Ошибка десериализации запроса!", err.Error())
+				return
+			}
+			shortURLCode, err := storage.AddURL(req.Url)
+			if err != nil {
+				log.Error("Ошибка добавление URL в БД", err.Error())
+				return
+			}
+			resp, err := json.Marshal(responses.AddURLResponseDTO{ShortCode: shortURLCode})
+			if err != nil {
+				log.Error("Ошибка сериализации ответа", err.Error())
+				return
+			}
+			w.Header().Set("Accept", "application/json")
+			w.Header().Set("Content-Type", "application/json")
+			_, err = w.Write(resp)
+			if err != nil {
+				log.Error("Ошибка отправки ответа", err.Error())
+				return
+			}
+		} else if r.Method == http.MethodGet { // GET для получения списка URL
+			limit := r.URL.Query().Get("limit")
+			offset := r.URL.Query().Get("offset")
+			log.Debug(limit, offset)
+		} else {
+			http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
+			return
+		}
+	})
 
-	wsHandler.Post("/links", add.New(log, storage))
+	// GetURL
+	http.HandleFunc("/links/{short_code}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
+			return
+		}
+		shortCode := r.PathValue("short_code")
+		if shortCode == "" {
+			http.NotFound(w, r)
+			return
+		}
+		url, visits, err := storage.GetURL(shortCode)
+		if err != nil {
+			return
+		}
+		resp, err := json.Marshal(responses.GetURLResponseDTO{URL: url, Visits: visits})
+		if err != nil {
+			log.Error("Ошибка сериализации ответа", err.Error())
+			return
+		}
+		w.Header().Set("Accept", "application/json")
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write(resp)
+		if err != nil {
+			log.Error("Ошибка отправки ответа", err.Error())
+			return
+		}
+	})
 
-	// a proposito
-	//http.HandleFunc("/links1", func(w http.ResponseWriter, req *http.Request) {
-	//	_, err := w.Write([]byte("hello1"))
-	//	if err != nil {
-	//		log.Error(err.Error())
-	//	}
-	//})
-	//http.HandleFunc("/links2", func(w http.ResponseWriter, req *http.Request) {
-	//	_, err := w.Write([]byte("hello2"))
-	//	if err != nil {
-	//		log.Error(err.Error())
-	//	}
-	//})
-	// ***********
-
-	webServer := http.Server{
+	server := http.Server{
 		Addr:         config.ServerAddr,
-		Handler:      wsHandler,
+		Handler:      http.DefaultServeMux,
 		ReadTimeout:  1 * time.Second,
 		WriteTimeout: 1 * time.Second,
 		IdleTimeout:  30 * time.Second,
 	}
 
-	if err := webServer.ListenAndServe(); err != nil {
-		log.Error("Не удается запустить веб-сервер: ", sl.Err(err))
+	wsErr := server.ListenAndServe()
+	if wsErr != nil {
+		log.Error("Не удается запустить веб-сервер: " + wsErr.Error())
 	}
-
 	log.Info("Останов сервера.")
 }
 
