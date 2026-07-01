@@ -1,4 +1,4 @@
-package storage
+package sentinel_errors
 
 import "errors"
 

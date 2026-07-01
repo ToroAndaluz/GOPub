@@ -9,15 +9,16 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"primsvc/internal/storage"
+	"primsvc/internal/repositories"
+	"primsvc/internal/sentinel_errors"
 )
 
-type Storage struct {
+type URLRepository struct {
 	db *sql.DB
 }
 
-func New(storagePath string) (*Storage, error) {
-	const fName = "storage.sqlite.New"
+func NewURLRepository(storagePath string) (repositories.URLRepository, error) {
+	const fName = "repositories.sqlite.New"
 	db, err := sql.Open("sqlite", storagePath)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", fName, err)
@@ -35,11 +36,11 @@ func New(storagePath string) (*Storage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", fName, err)
 	}
-	return &Storage{db: db}, nil
+	return &URLRepository{db: db}, nil
 }
 
-func (s *Storage) AddURL(newURL string) (string, error) {
-	const fName = "storage.sqlite.SaveURL"
+func (s *URLRepository) AddURL(newURL string) (string, error) {
+	const fName = "repositories.sqlite.SaveURL"
 	row := s.db.QueryRow("select alias from url where url=?", newURL)
 	var alias string
 	err := row.Scan(&alias)
@@ -57,8 +58,8 @@ func (s *Storage) AddURL(newURL string) (string, error) {
 	return alias, nil
 }
 
-func (s *Storage) GetURL(alias string) (string, int, error) {
-	const fName = "storage.sqlite.GetURL"
+func (s *URLRepository) GetURL(alias string) (string, int, error) {
+	const fName = "repositories.sqlite.GetURL"
 	var resURL string
 	var visits int
 
@@ -71,7 +72,7 @@ func (s *Storage) GetURL(alias string) (string, int, error) {
 
 	err = s.db.QueryRow("select url, visits from url where alias = ?", alias).Scan(&resURL, &visits)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "NA", 0, nil
+		return "NA", 0, sentinel_errors.ErrURLNotFound
 	}
 	if err != nil {
 		return "", 0, fmt.Errorf("%s: %w", fName, err)
@@ -82,11 +83,11 @@ func (s *Storage) GetURL(alias string) (string, int, error) {
 	return resURL, visits, nil
 }
 
-func (s *Storage) DeleteURL(alias string) error {
-	const fName = "storage.sqlite.DeleteURL"
+func (s *URLRepository) DeleteURL(alias string) error {
+	const fName = "repositories.sqlite.DeleteURL"
 	_, err := s.db.Exec("delete from url where alias = ?", alias)
 	if err != nil {
-		return storage.ErrURLDelete
+		return sentinel_errors.ErrURLDelete
 	}
 	return nil
 }
