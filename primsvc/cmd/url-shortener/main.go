@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"primsvc/internal/repositories/cache"
 	"time"
 
 	"log/slog"
@@ -30,17 +31,19 @@ func main() {
 	log.Info("Starting up", slog.String("env", config.Env))
 	log.Debug("DEBUG enabled.")
 
-	repository, err := sqlite.NewURLRepository(config.StoragePath)
+	dbRepository, err := sqlite.NewURLRepository(config.StoragePath)
 	if err != nil {
 		log.Error("БД недоступна!", err.Error())
 		os.Exit(1)
 	}
-	service := services.NewURLService(repository)
+	cacheRepository := cache.NewCacheRepository()
+	service := services.NewURLService(dbRepository, cacheRepository)
 	handler := handlers.NewMainHandler(service, log)
 
 	// Добавление хендлеров
 	http.HandleFunc("/links", handler.AddURLGetURLS)
-	http.HandleFunc("/links/{short_code}", handler.GetURL)
+	http.HandleFunc("/links/{short_code}", handler.GetURLDeleteURL)
+	http.HandleFunc("/links/{short_code}/stats", handler.GetStats)
 
 	// Создание и запуск сервера
 	server := http.Server{

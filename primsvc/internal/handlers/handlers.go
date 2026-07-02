@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"io"
+	"strconv"
 
 	"encoding/json"
 	"log/slog"
@@ -59,37 +60,104 @@ func (h *MainHandler) AddURLGetURLS(w http.ResponseWriter, r *http.Request) {
 	} else if r.Method == http.MethodGet { // GET для получения списка URL
 		limit := r.URL.Query().Get("limit")
 		offset := r.URL.Query().Get("offset")
-		h.log.Debug(limit, offset)
+		if limit == "" || offset == "" {
+			http.Error(w, "Не указаны параметры", http.StatusBadRequest)
+			return
+		}
+		iLimit, err := strconv.Atoi(limit)
+		if err != nil {
+			h.log.Error("Ошибка преобразования параметра limit", err.Error())
+			return
+		}
+		iOffset, err := strconv.Atoi(offset)
+		if err != nil {
+			h.log.Error("Ошибка преобразования параметра offset", err.Error())
+			return
+		}
+		urls, visits, err := h.urlService.GetURLs(iLimit, iOffset)
+		if err != nil {
+			h.log.Error("Ошибка получения списка ссылок", err.Error())
+			return
+		}
+		w.Header().Set("Accept", "application/json")
+		w.Header().Set("Content-Type", "application/json")
+		var urlsDTo responses.GetURLsResponseDTO
+		for i := range urls {
+			urlsDTo.URLS = append(urlsDTo.URLS, responses.GetURLResponseDTO{
+				URL:    urls[i],
+				Visits: visits[i],
+			})
+		}
+		data, err := json.Marshal(urlsDTo)
+		if err != nil {
+			h.log.Error("Ошибка сериализации запроса!", err.Error())
+			return
+		}
+		_, err = w.Write(data)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	} else {
 		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
 		return
 	}
 }
 
-func (h *MainHandler) GetURL(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
-		return
-	}
+func (h *MainHandler) GetURLDeleteURL(w http.ResponseWriter, r *http.Request) {
 	shortCode := r.PathValue("short_code")
 	if shortCode == "" {
 		http.NotFound(w, r)
 		return
 	}
-	url, visits, err := h.urlService.GetExistingURL(shortCode)
-	if err != nil {
+	if r.Method == http.MethodGet { // GET для получения URL
+		url, visits, err := h.urlService.GetExistingURL(shortCode)
+		if err != nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		resp, err := json.Marshal(responses.GetURLResponseDTO{URL: url, Visits: visits})
+		if err != nil {
+			h.log.Error("Ошибка сериализации ответа", err.Error())
+			return
+		}
+		w.Header().Set("Accept", "application/json")
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write(resp)
+		if err != nil {
+			h.log.Error("Ошибка отправки ответа", err.Error())
+			return
+		}
+	} else if r.Method == http.MethodDelete { // DELETE для удаления URL
+		err := h.urlService.DeleteExistingURL(shortCode)
+		if err != nil {
+			h.log.Error("Ошибка удаление URL", err.Error())
+			return
+		}
+	} else {
+		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
 		return
 	}
-	resp, err := json.Marshal(responses.GetURLResponseDTO{URL: url, Visits: visits})
-	if err != nil {
-		h.log.Error("Ошибка сериализации ответа", err.Error())
-		return
+}
+
+func (h *MainHandler) GetStats(w http.ResponseWriter, r *http.Request) {
+	shortCode := r.PathValue("short_code")
+	if shortCode == "" {
+		http.NotFound(w, r)
 	}
-	w.Header().Set("Accept", "application/json")
-	w.Header().Set("Content-Type", "application/json")
-	_, err = w.Write(resp)
-	if err != nil {
-		h.log.Error("Ошибка отправки ответа", err.Error())
-		return
+	if r.Method == http.MethodGet {
+		stats, err := h.urlService.GetStats(shortCode)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Accept", "application/json")
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write([]byte(stats))
+		if err != nil {
+			h.log.Error("Ошибка отправки ответа", err.Error())
+		}
+	} else {
+		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
 	}
 }
