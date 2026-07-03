@@ -1,0 +1,18 @@
+services:
+  prim_svc:
+    container_name: prim
+    image: prim_img:1.0
+    build: ./GOStudy/primsvc
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./db:/app/storage
+    env_file:
+      - ./env/primsvc.env
+    restart: unless-stopped
+    networks:
+      - alex_network
+
+networks:
+  alex_network:
+    external: true

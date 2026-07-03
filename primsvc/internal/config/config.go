@@ -18,20 +18,6 @@ var (
 	RedisDB   int
 )
 
-/*
-type Config struct {
-	Env         string     `yaml:"env" env:"ENV" env-required:"true"`
-	StoragePath string     `yaml:"storage_path" env:"STORAGE_PATH" env-required:"true"`
-	HTTPServer  HTTPServer `yaml:"http_server"`
-}
-
-type HTTPServer struct {
-	Address     string        `yaml:"address" env-default:"localhost:8080"`
-	Timeout     time.Duration `yaml:"timeout" env-default:"1s"`
-	IdleTimeout time.Duration `yaml:"idle_timeout" env-default:"30s"`
-}
-*/
-
 func MustLoadConfig() {
 	Env = os.Getenv("ENV")
 	if Env == "" {
@@ -67,22 +53,3 @@ func MustLoadConfig() {
 		log.Fatal("Invalid REDIS_DB env!")
 	}
 }
-
-/*
-func MustLoadConfig() *Config {
-		configPath := os.Getenv("CONFIG_PATH")
-		if configPath == "" {
-			log.Fatal("CONFIG_PATH environment variable not set!")
-		}
-		if _, err := os.Stat(configPath); os.IsNotExist(err) {
-			log.Fatalf("File %s does not exist!", configPath)
-		}
-
-		var config Config
-
-		if err := cleanenv.ReadConfig(configPath, &config); err != nil {
-			log.Fatalf("Error reading config: %s", err)
-		}
-	return &config
-}
-*/

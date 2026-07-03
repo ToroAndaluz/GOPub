@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"primsvc/internal/repositories/cache"
 	"time"
 
 	"log/slog"
@@ -10,6 +9,7 @@ import (
 
 	"primsvc/internal/config"
 	"primsvc/internal/handlers"
+	"primsvc/internal/repositories/cache"
 	"primsvc/internal/repositories/sqlite"
 	"primsvc/internal/services"
 )
