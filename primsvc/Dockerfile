@@ -8,7 +8,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o primsvc ./cmd/url-shortener/main.go
 
-FROM alpine:latest
+FROM alpine:3.24.1
 
 WORKDIR /app
 
