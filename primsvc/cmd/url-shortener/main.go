@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"log/slog"
@@ -31,6 +35,9 @@ func main() {
 	log.Info("Starting up", slog.String("env", config.Env))
 	log.Debug("DEBUG enabled.")
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	dbRepository, err := sqlite.NewURLRepository(config.StoragePath)
 	if err != nil {
 		log.Error("БД недоступна!", err.Error())
@@ -53,9 +60,23 @@ func main() {
 		WriteTimeout: 1 * time.Second,
 		IdleTimeout:  30 * time.Second,
 	}
-	wsErr := server.ListenAndServe()
-	if wsErr != nil {
-		log.Error("Не удается запустить веб-сервер: " + wsErr.Error())
+
+	go func() {
+		if wsErr := server.ListenAndServe(); wsErr != nil && !errors.Is(wsErr, http.ErrServerClosed) {
+			log.Error("Не удается запустить веб-сервер: " + wsErr.Error())
+		}
+	}()
+
+	<-ctx.Done()
+	stop()
+
+	cancelCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err = server.Shutdown(cancelCtx); err != nil {
+		log.Error("Ошибка при завершении работы сервера: " + err.Error())
+	} else {
+		log.Info("Сервер корректно завершил работу.")
 	}
 }
 
