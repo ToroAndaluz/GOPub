@@ -14,4 +14,4 @@ WORKDIR /app
 
 COPY --from=builder /app/primsvc .
 
-CMD ["primsvc"]
+CMD ["./primsvc"]
