@@ -3,7 +3,9 @@ module primsvc
 go 1.26.1
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/redis/go-redis/v9 v9.21.0
+	go.uber.org/mock v0.6.0
 	modernc.org/sqlite v1.51.0
 )
 

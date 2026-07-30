@@ -1,13 +1,16 @@
 package handlers
 
 import (
-	"io"
-	"strconv"
-
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+
+	"primsvc/internal/middleware"
 	"primsvc/internal/models/dto/requests"
 	"primsvc/internal/models/dto/responses"
 	"primsvc/internal/services"
@@ -20,6 +23,51 @@ type MainHandler struct {
 
 func NewMainHandler(urlService services.URLService, log *slog.Logger) *MainHandler {
 	return &MainHandler{urlService, log}
+}
+
+func (h *MainHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var p = make([]byte, 200)
+	read, err := r.Body.Read(p)
+	if err != nil && err != io.EOF {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	userID := string(p[:read])
+	if userID == "" {
+		http.Error(w, "Не указано имя пользователя!", http.StatusBadRequest)
+		return
+	}
+
+	// todo: проверить юзера.
+
+	claims := middleware.MyClaims{
+		UserID: userID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	tokenString, err := token.SignedString(middleware.JwtSecret)
+	if err != nil {
+		http.Error(w, "Ошибка генерации токена", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Accept", "application/json")
+	w.Header().Set("Content-Type", "application/json")
+
+	_, err = w.Write([]byte(tokenString))
+	if err != nil {
+		http.Error(w, "Ошибка сервера", http.StatusInternalServerError)
+	}
 }
 
 func (h *MainHandler) AddURLGetURLS(w http.ResponseWriter, r *http.Request) {
@@ -50,8 +98,6 @@ func (h *MainHandler) AddURLGetURLS(w http.ResponseWriter, r *http.Request) {
 			h.log.Error("Ошибка сериализации ответа", err.Error())
 			return
 		}
-		w.Header().Set("Accept", "application/json")
-		w.Header().Set("Content-Type", "application/json")
 		_, err = w.Write(resp)
 		if err != nil {
 			h.log.Error("Ошибка отправки ответа", err.Error())
@@ -79,8 +125,6 @@ func (h *MainHandler) AddURLGetURLS(w http.ResponseWriter, r *http.Request) {
 			h.log.Error("Ошибка получения списка ссылок", err.Error())
 			return
 		}
-		w.Header().Set("Accept", "application/json")
-		w.Header().Set("Content-Type", "application/json")
 		var urlsDTo responses.GetURLsResponseDTO
 		for i := range urls {
 			urlsDTo.URLS = append(urlsDTo.URLS, responses.GetURLResponseDTO{
@@ -121,8 +165,6 @@ func (h *MainHandler) GetURLDeleteURL(w http.ResponseWriter, r *http.Request) {
 			h.log.Error("Ошибка сериализации ответа", err.Error())
 			return
 		}
-		w.Header().Set("Accept", "application/json")
-		w.Header().Set("Content-Type", "application/json")
 		_, err = w.Write(resp)
 		if err != nil {
 			h.log.Error("Ошибка отправки ответа", err.Error())
@@ -151,8 +193,6 @@ func (h *MainHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Accept", "application/json")
-		w.Header().Set("Content-Type", "application/json")
 		_, err = w.Write([]byte(stats))
 		if err != nil {
 			h.log.Error("Ошибка отправки ответа", err.Error())

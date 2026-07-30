@@ -13,6 +13,7 @@ import (
 
 	"primsvc/internal/config"
 	"primsvc/internal/handlers"
+	"primsvc/internal/middleware"
 	"primsvc/internal/repositories/cache"
 	"primsvc/internal/repositories/sqlite"
 	"primsvc/internal/services"
@@ -48,9 +49,10 @@ func main() {
 	handler := handlers.NewMainHandler(service, log)
 
 	// Добавление хендлеров
-	http.HandleFunc("/links", handler.AddURLGetURLS)
-	http.HandleFunc("/links/{short_code}", handler.GetURLDeleteURL)
-	http.HandleFunc("/links/{short_code}/stats", handler.GetStats)
+	http.HandleFunc("/login", handler.LoginHandler)
+	http.Handle("/links", middleware.JWTMiddleware(http.HandlerFunc(handler.AddURLGetURLS)))
+	http.Handle("/links/{short_code}", middleware.JWTMiddleware(http.HandlerFunc(handler.GetURLDeleteURL)))
+	http.Handle("/links/{short_code}/stats", middleware.JWTMiddleware(http.HandlerFunc(handler.GetStats)))
 
 	// Создание и запуск сервера
 	server := http.Server{
