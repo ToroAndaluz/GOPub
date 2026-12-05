@@ -1,4 +1,4 @@
-package cache
+package redis
 
 import (
 	"context"
@@ -7,13 +7,14 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"primsvc/internal/config"
+	"primsvc/internal/repositories/cache"
 )
 
 type Repository struct {
 	client *redis.Client
 }
 
-func NewCacheRepository() *Repository {
+func NewRepository() cache.Repository {
 	return &Repository{
 		client: redis.NewClient(
 			&redis.Options{

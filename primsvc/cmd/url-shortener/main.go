@@ -3,19 +3,18 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"log/slog"
-	"net/http"
-
 	"primsvc/internal/config"
 	"primsvc/internal/handlers"
 	"primsvc/internal/middleware"
-	"primsvc/internal/repositories/cache"
-	"primsvc/internal/repositories/sqlite"
+	"primsvc/internal/repositories/cache/redis"
+	"primsvc/internal/repositories/db/sqlite"
 	"primsvc/internal/services"
 )
 
@@ -39,13 +38,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	dbRepository, err := sqlite.NewURLRepository(config.StoragePath)
+	dbRepository, err := sqlite.NewRepository(config.StoragePath)
 	if err != nil {
 		log.Error("БД недоступна!", err.Error())
 		os.Exit(1)
 	}
-	cacheRepository := cache.NewCacheRepository()
-	service := services.NewURLService(dbRepository, cacheRepository)
+	cacheRepository := redis.NewRepository()
+	service := services.NewURLService(cacheRepository, dbRepository)
 	handler := handlers.NewMainHandler(service, log)
 
 	// Добавление хендлеров

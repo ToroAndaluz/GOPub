@@ -6,8 +6,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"primsvc/internal/repositories"
 	"primsvc/internal/repositories/cache"
+	"primsvc/internal/repositories/db"
 )
 
 type URLService interface {
@@ -19,15 +19,15 @@ type URLService interface {
 }
 
 type URLServiceImpl struct {
-	dbRepository    repositories.URLRepository
-	cacheRepository *cache.Repository
+	cacheRepository cache.Repository
+	dbRepository    db.Repository
 }
 
 // Мьютекс для синхронизации операций
 var svcMutex sync.Mutex
 
-func NewURLService(dbRepository repositories.URLRepository, cacheRepository *cache.Repository) URLService {
-	return &URLServiceImpl{dbRepository: dbRepository, cacheRepository: cacheRepository}
+func NewURLService(cacheRepository cache.Repository, dbRepository db.Repository) URLService {
+	return &URLServiceImpl{cacheRepository: cacheRepository, dbRepository: dbRepository}
 }
 
 func (s *URLServiceImpl) AddNewURL(newURL string) (string, error) {

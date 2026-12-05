@@ -11,15 +11,15 @@ import (
 	_ "modernc.org/sqlite"
 
 	"primsvc/internal/models/dto/responses"
-	"primsvc/internal/repositories"
+	"primsvc/internal/repositories/db"
 	"primsvc/internal/sentinel_errors"
 )
 
-type URLRepository struct {
+type Repository struct {
 	db *sql.DB
 }
 
-func NewURLRepository(storagePath string) (repositories.URLRepository, error) {
+func NewRepository(storagePath string) (db.Repository, error) {
 	const fName = "repositories.sqlite.New"
 	db, err := sql.Open("sqlite", storagePath)
 	if err != nil {
@@ -39,10 +39,10 @@ func NewURLRepository(storagePath string) (repositories.URLRepository, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", fName, err)
 	}
-	return &URLRepository{db: db}, nil
+	return &Repository{db: db}, nil
 }
 
-func (s *URLRepository) AddURL(newURL string) (string, error) {
+func (s *Repository) AddURL(newURL string) (string, error) {
 	const fName = "repositories.sqlite.SaveURL"
 	row := s.db.QueryRow("select short_code from url where original_url=?", newURL)
 	var alias string
@@ -61,7 +61,7 @@ func (s *URLRepository) AddURL(newURL string) (string, error) {
 	return alias, nil
 }
 
-func (s *URLRepository) GetURL(alias string) (string, int, error) {
+func (s *Repository) GetURL(alias string) (string, int, error) {
 	const fName = "repositories.sqlite.GetURL"
 	var resURL string
 	var visits int
@@ -82,7 +82,7 @@ func (s *URLRepository) GetURL(alias string) (string, int, error) {
 	return resURL, visits, nil
 }
 
-func (s *URLRepository) GetURLs(limit int, offset int) ([]string, []int, error) {
+func (s *Repository) GetURLs(limit int, offset int) ([]string, []int, error) {
 	const fName = "repositories.sqlite.GetURLs"
 	rows, err := s.db.Query("select original_url, visits from url limit ? offset ?", limit, offset)
 	if err != nil {
@@ -104,7 +104,7 @@ func (s *URLRepository) GetURLs(limit int, offset int) ([]string, []int, error) 
 	return urls, visits, nil
 }
 
-func (s *URLRepository) DeleteURL(alias string) error {
+func (s *Repository) DeleteURL(alias string) error {
 	const fName = "repositories.sqlite.DeleteURL"
 	_, err := s.db.Exec("delete from url where short_code = ?", alias)
 	if err != nil {
@@ -113,7 +113,7 @@ func (s *URLRepository) DeleteURL(alias string) error {
 	return nil
 }
 
-func (s *URLRepository) GetStats(alias string) (string, error) {
+func (s *Repository) GetStats(alias string) (string, error) {
 	const fName = "repositories.sqlite.GetStats"
 	var shortCode string
 	var originalURL string

@@ -1,6 +1,6 @@
-package repositories
+package db
 
-type URLRepository interface {
+type Repository interface {
 	AddURL(newURL string) (string, error)
 	GetURL(alias string) (string, int, error)
 	GetURLs(limit int, offset int) ([]string, []int, error)
