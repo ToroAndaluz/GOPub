@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,36 +15,30 @@ import (
 	"primsvc/internal/repositories/cache/redis"
 	"primsvc/internal/repositories/db/sqlite"
 	"primsvc/internal/services"
+	"primsvc/log"
 )
-
-const (
-	envLocal = "local"
-	envDev   = "dev"
-	envProd  = "prod"
-)
-
-var log *slog.Logger
 
 func init() {
 	config.MustLoadConfig()
-	log = setupLogger(config.Env)
 }
 
 func main() {
-	log.Info("Starting up", slog.String("env", config.Env))
-	log.Debug("DEBUG enabled.")
+	log.Log.Info("Starting up")
+	log.Log.Debug("DEBUG enabled.")
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	dbRepository, err := sqlite.NewRepository(config.StoragePath)
 	if err != nil {
-		log.Error("БД недоступна!", err.Error())
+		log.Log.Error("БД недоступна!", err.Error())
 		os.Exit(1)
 	}
+	defer dbRepository.Close()
 	cacheRepository := redis.NewRepository()
+	defer cacheRepository.Close()
 	service := services.NewURLService(cacheRepository, dbRepository)
-	handler := handlers.NewMainHandler(service, log)
+	handler := handlers.NewMainHandler(service)
 
 	// Добавление хендлеров
 	http.HandleFunc("/login", handler.LoginHandler)
@@ -64,7 +57,7 @@ func main() {
 
 	go func() {
 		if wsErr := server.ListenAndServe(); wsErr != nil && !errors.Is(wsErr, http.ErrServerClosed) {
-			log.Error("Не удается запустить веб-сервер: " + wsErr.Error())
+			log.Log.Error("Не удается запустить веб-сервер: " + wsErr.Error())
 		}
 	}()
 
@@ -75,21 +68,8 @@ func main() {
 	defer cancel()
 
 	if err = server.Shutdown(cancelCtx); err != nil {
-		log.Error("Ошибка при завершении работы сервера: " + err.Error())
+		log.Log.Error("Ошибка при завершении работы сервера: " + err.Error())
 	} else {
-		log.Info("Сервер корректно завершил работу.")
+		log.Log.Info("Сервер корректно завершил работу.")
 	}
-}
-
-func setupLogger(env string) *slog.Logger {
-	var log *slog.Logger
-	switch env {
-	case envLocal:
-		log = slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	case envDev:
-		log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	case envProd:
-		log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	}
-	return log
 }

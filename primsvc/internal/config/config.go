@@ -4,7 +4,10 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"sync"
 )
+
+var once = sync.Once{}
 
 var (
 	Env         string
@@ -18,7 +21,7 @@ var (
 	RedisDB   int
 )
 
-func MustLoadConfig() {
+func mustLoadConfigOnce() {
 	Env = os.Getenv("ENV")
 	if Env == "" {
 		log.Fatal("env variable ENV is required!")
@@ -52,4 +55,8 @@ func MustLoadConfig() {
 	if err != nil {
 		log.Fatal("Invalid REDIS_DB env!")
 	}
+}
+
+func MustLoadConfig() {
+	once.Do(mustLoadConfigOnce)
 }

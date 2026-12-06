@@ -8,6 +8,7 @@ import (
 
 	"primsvc/internal/config"
 	"primsvc/internal/repositories/cache"
+	"primsvc/log"
 )
 
 type Repository struct {
@@ -37,4 +38,12 @@ func (r *Repository) SetCache(key string, value string) error {
 
 func (r *Repository) DeleteCache(key string) error {
 	return r.client.Del(context.Background(), key).Err()
+}
+
+func (r *Repository) Close() {
+	err := r.client.Close()
+	if err != nil {
+		log.Log.Error("Ошибка закрытия клиента Redis: %w", err)
+		return
+	}
 }

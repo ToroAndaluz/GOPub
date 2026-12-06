@@ -6,4 +6,5 @@ type Repository interface {
 	GetURLs(limit int, offset int) ([]string, []int, error)
 	DeleteURL(alias string) error
 	GetStats(alias string) (string, error)
+	Close()
 }
